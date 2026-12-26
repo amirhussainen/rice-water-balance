@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rice-water-balance"
+version = "0.1.0"
+description = "Daily rice-field water balance and irrigation advice: FAO-56 depletion accounting, AWD tube thresholds and soil-moisture sensor assimilation. No dependencies."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Amirhossein" }]
+keywords = ["iot", "smart-agriculture", "rice", "irrigation", "awd", "soil-moisture", "lora", "sensors"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
