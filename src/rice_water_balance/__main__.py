@@ -29,9 +29,17 @@ def main(argv: list[str] | None = None) -> int:
         print("usage: python -m rice_water_balance <scenario.json>", file=sys.stderr)
         return 2
 
-    scenario = json.loads(Path(argv[0]).read_text(encoding="utf-8"))
-    config = FieldConfig(**scenario.get("field", {}))
-    days = [DayInput(**day) for day in scenario["days"]]
+    try:
+        scenario = json.loads(Path(argv[0]).read_text(encoding="utf-8"))
+        config = FieldConfig(**scenario.get("field", {}))
+        days = [DayInput(**day) for day in scenario["days"]]
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        # A bad scenario file (missing, malformed JSON, unknown or
+        # invalid fields -- including NaN/Infinity sensor values, which
+        # json.loads accepts) is a user error, not a crash: report it
+        # plainly instead of dumping a traceback on the gateway console.
+        print(f"error: invalid scenario {argv[0]!r}: {exc}", file=sys.stderr)
+        return 2
     result = simulate(config, days)
 
     print(f"{'day':<12} {'ETc':>6} {'depl.':>7} {'drain':>6}  advice")

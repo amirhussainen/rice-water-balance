@@ -1,6 +1,13 @@
+import io
+import json
+import math
+import tempfile
 import unittest
+from contextlib import redirect_stderr
+from pathlib import Path
 
 from rice_water_balance import DayInput, FieldConfig, observed_depletion_mm, simulate
+from rice_water_balance.__main__ import main as cli_main
 
 
 def config(**overrides):
@@ -117,6 +124,66 @@ class ValidationTests(unittest.TestCase):
     def test_negative_weather_rejected(self):
         with self.assertRaises(ValueError):
             DayInput(et0_mm=-1.0)
+
+    def test_non_finite_day_inputs_rejected(self):
+        # A NaN water level used to compare false against the AWD
+        # threshold and silently advise "wait"; infinite rain produced
+        # infinite drainage. Sensor gateways do emit such values.
+        for kwargs in (
+            dict(et0_mm=math.nan),
+            dict(et0_mm=math.inf),
+            dict(et0_mm=5.0, rainfall_mm=math.inf),
+            dict(et0_mm=5.0, forecast_rain_mm=math.inf),
+            dict(et0_mm=5.0, water_level_cm=math.nan),
+            dict(et0_mm=5.0, water_level_cm=-math.inf),
+            dict(
+                et0_mm=5.0,
+                soil_moisture_pct=math.nan,
+                field_capacity_pct=38.0,
+                wilting_point_pct=18.0,
+            ),
+        ):
+            with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
+                DayInput(**kwargs)
+
+    def test_non_finite_config_rejected(self):
+        for kwargs in (
+            dict(total_available_water_mm=math.inf),
+            dict(total_available_water_mm=100.0, max_irrigation_mm=math.inf),
+            dict(total_available_water_mm=100.0, awd_threshold_cm=-math.inf),
+            dict(total_available_water_mm=100.0, awd_target_cm=math.nan),
+        ):
+            with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
+                FieldConfig(**kwargs)
+
+
+class CliTests(unittest.TestCase):
+    def run_cli(self, scenario_text):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "scenario.json"
+            path.write_text(scenario_text, encoding="utf-8")
+            stderr = io.StringIO()
+            with redirect_stderr(stderr):
+                code = cli_main([str(path)])
+        return code, stderr.getvalue()
+
+    def test_invalid_scenario_is_a_clean_error_not_a_traceback(self):
+        # json.loads accepts NaN by default, so this reaches DayInput.
+        scenario = json.dumps(
+            {
+                "field": {"total_available_water_mm": 90},
+                "days": [{"et0_mm": 5.0, "water_level_cm": float("nan")}],
+            }
+        )
+        code, stderr = self.run_cli(scenario)
+        self.assertEqual(code, 2)
+        self.assertIn("invalid scenario", stderr)
+        self.assertNotIn("Traceback", stderr)
+
+    def test_malformed_json_is_a_clean_error(self):
+        code, stderr = self.run_cli("{not json")
+        self.assertEqual(code, 2)
+        self.assertIn("invalid scenario", stderr)
 
 
 if __name__ == "__main__":

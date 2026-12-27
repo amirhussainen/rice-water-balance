@@ -25,12 +25,22 @@ for your soil, variety and growth stage.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 
 
 def _require(condition: bool, message: str) -> None:
     if not condition:
         raise ValueError(message)
+
+
+def _require_finite(name: str, value: float) -> None:
+    # Sensor gateways and JSON scenario files can both produce NaN or
+    # Infinity (Python's json module accepts them by default). Range
+    # checks alone let some of those through -- a NaN water level, for
+    # example, compares false against the AWD threshold and silently
+    # produced "wait" advice -- so reject non-finite values outright.
+    _require(math.isfinite(value), f"{name} must be a finite number")
 
 
 @dataclass(frozen=True)
@@ -63,6 +73,17 @@ class FieldConfig:
     awd_target_cm: float = 5.0
 
     def __post_init__(self) -> None:
+        for name in (
+            "total_available_water_mm",
+            "depletion_fraction",
+            "initial_depletion_mm",
+            "application_efficiency",
+            "max_irrigation_mm",
+            "sensor_weight",
+            "awd_threshold_cm",
+            "awd_target_cm",
+        ):
+            _require_finite(name, getattr(self, name))
         _require(self.total_available_water_mm > 0, "total_available_water_mm must be > 0")
         _require(0 < self.depletion_fraction <= 1, "depletion_fraction must be in (0, 1]")
         _require(
@@ -106,6 +127,20 @@ class DayInput:
     label: str = ""
 
     def __post_init__(self) -> None:
+        for name in (
+            "et0_mm",
+            "crop_coefficient",
+            "rainfall_mm",
+            "irrigation_mm",
+            "forecast_rain_mm",
+            "soil_moisture_pct",
+            "field_capacity_pct",
+            "wilting_point_pct",
+            "water_level_cm",
+        ):
+            value = getattr(self, name)
+            if value is not None:
+                _require_finite(name, value)
         for name in ("et0_mm", "rainfall_mm", "irrigation_mm", "forecast_rain_mm"):
             _require(getattr(self, name) >= 0, f"{name} must be >= 0")
         _require(self.crop_coefficient > 0, "crop_coefficient must be > 0")
