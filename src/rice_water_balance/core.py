@@ -40,6 +40,15 @@ def _require_finite(name: str, value: float) -> None:
     # checks alone let some of those through -- a NaN water level, for
     # example, compares false against the AWD threshold and silently
     # produced "wait" advice -- so reject non-finite values outright.
+    # Booleans need an explicit check too: bool is an int subclass, so
+    # a malformed JSON payload like {"et0_mm": true} would otherwise
+    # be silently read as 1.0 mm, and {"water_level_cm": false} as a
+    # tube level of exactly 0 cm. Strings get the same clean error
+    # instead of a TypeError from math.isfinite.
+    _require(
+        isinstance(value, (int, float)) and not isinstance(value, bool),
+        f"{name} must be a number",
+    )
     _require(math.isfinite(value), f"{name} must be a finite number")
 
 

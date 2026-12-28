@@ -146,6 +146,24 @@ class ValidationTests(unittest.TestCase):
             with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
                 DayInput(**kwargs)
 
+    def test_boolean_and_string_numbers_rejected(self):
+        # bool is an int subclass: {"et0_mm": true} in a JSON scenario
+        # used to be silently read as 1.0 mm and {"water_level_cm":
+        # false} as a tube level of 0 cm. Strings raised a bare
+        # TypeError from math.isfinite instead of a validation error.
+        for kwargs in (
+            dict(et0_mm=True),
+            dict(et0_mm=5.0, water_level_cm=False),
+            dict(et0_mm="5"),
+            dict(et0_mm=5.0, rainfall_mm="0"),
+        ):
+            with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
+                DayInput(**kwargs)
+        with self.assertRaises(ValueError):
+            FieldConfig(total_available_water_mm=True)
+        with self.assertRaises(ValueError):
+            FieldConfig(total_available_water_mm="100")
+
     def test_non_finite_config_rejected(self):
         for kwargs in (
             dict(total_available_water_mm=math.inf),
