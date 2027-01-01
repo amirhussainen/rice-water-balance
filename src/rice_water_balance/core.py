@@ -255,10 +255,30 @@ def _advise(config: FieldConfig, day: DayInput, depletion: float) -> tuple[bool,
     if day.water_level_cm is not None:
         if day.water_level_cm <= config.awd_threshold_cm:
             refill_mm = (config.awd_target_cm - day.water_level_cm) * 10.0
-            gross = min(config.max_irrigation_mm, refill_mm / config.application_efficiency)
+            # Forecast rain raises the tube level just as irrigation
+            # does, so credit it against the refill (as the depletion
+            # branch below does) instead of recommending the full
+            # refill on top of expected rain.
+            net_refill_mm = refill_mm - min(day.forecast_rain_mm, refill_mm)
+            if net_refill_mm <= 0:
+                return False, 0.0, (
+                    f"AWD: water level {day.water_level_cm:g} cm reached threshold "
+                    f"{config.awd_threshold_cm:g} cm, but forecast rain "
+                    f"{day.forecast_rain_mm:g} mm covers the refill toward "
+                    f"+{config.awd_target_cm:g} cm"
+                )
+            gross = min(
+                config.max_irrigation_mm,
+                net_refill_mm / config.application_efficiency,
+            )
             return True, gross, (
                 f"AWD: water level {day.water_level_cm:g} cm reached threshold "
                 f"{config.awd_threshold_cm:g} cm; refill toward +{config.awd_target_cm:g} cm"
+                + (
+                    f" after {day.forecast_rain_mm:g} mm forecast rain"
+                    if day.forecast_rain_mm > 0
+                    else ""
+                )
             )
         return False, 0.0, (
             f"AWD: water level {day.water_level_cm:g} cm still above threshold "

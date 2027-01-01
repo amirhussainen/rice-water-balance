@@ -72,6 +72,27 @@ class AdviceTests(unittest.TestCase):
         self.assertAlmostEqual(day.recommended_mm, 200.0)  # (-15 -> +5 cm) = 200 mm
         self.assertIn("AWD", day.reason)
 
+    def test_awd_forecast_rain_is_credited_against_refill(self):
+        cfg = config(application_efficiency=1.0, max_irrigation_mm=500.0)
+        result = simulate(
+            cfg,
+            [DayInput(et0_mm=5.0, water_level_cm=-15.0, forecast_rain_mm=50.0)],
+        )
+        day = result.days[0]
+        self.assertTrue(day.irrigate)
+        self.assertAlmostEqual(day.recommended_mm, 150.0)  # 200 mm refill - 50 mm rain
+
+    def test_awd_forecast_rain_covering_refill_defers_irrigation(self):
+        cfg = config(application_efficiency=1.0, max_irrigation_mm=500.0)
+        result = simulate(
+            cfg,
+            [DayInput(et0_mm=5.0, water_level_cm=-15.0, forecast_rain_mm=250.0)],
+        )
+        day = result.days[0]
+        self.assertFalse(day.irrigate)
+        self.assertEqual(day.recommended_mm, 0.0)
+        self.assertIn("forecast rain", day.reason)
+
     def test_awd_above_threshold_waits(self):
         result = simulate(config(), [DayInput(et0_mm=2.0, water_level_cm=-10.0)])
         self.assertFalse(result.days[0].irrigate)
